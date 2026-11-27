@@ -1,194 +1,689 @@
 import { useEffect, useRef, useState } from "react";
 import { CONFIG } from "./config";
 import { useMusic } from "./useMusic";
+import { WaxSeal } from "./Ornaments";
 import "./App.css";
 
-/* ---------- date (Arabic words, Western digits) ---------- */
 const d = new Date(CONFIG.date);
-const MONTHS = ["جانفي", "فيفري", "مارس", "أفريل", "ماي", "جوان", "جويلية", "أوت", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
-const DAYS = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
-const MONTH = MONTHS[d.getMonth()];
-const WEEKDAY = DAYS[d.getDay()];
-const TIME = (() => {
-  const h = d.getHours(), m = d.getMinutes();
-  return `${h % 12 || 12}${m ? ":" + String(m).padStart(2, "0") : ""} ${h < 12 ? "صباحًا" : "مساءً"}`;
-})();
 
-/* ---------- helpers ---------- */
-function Reveal({ className = "", children }) {
-  const ref = useRef(null);
-  const [seen, setSeen] = useState(false);
+/* short lines that lead the guest from one surprise to the next
+   (override any of them with CONFIG.story) */
+const STORY = {
+  eyebrow: "بكلّ حبّ",
+  teaser: "لدينا خبرٌ جميل",
+  cue: "مرّروا لتكتشفوه",
+  dateTeaser: "ومتى الموعد؟",
+  dateCue: "واصلوا التمرير",
+  placeTeaser: "وأين نلتقي؟",
+  ...CONFIG.story,
+};
+
+/* position in the reveal, read by the CSS */
+const at = (value, extra) => ({ "--at": value, ...extra });
+
+/* ─────────────────────────────────────────────
+   SCROLL SCENES
+   every [data-scene] gets --p, from 0 to 1.
+   [data-pin] scenes stay on screen while --p runs
+───────────────────────────────────────────── */
+
+function useScrollScenes(rootRef) {
   useEffect(() => {
-    const io = new IntersectionObserver(([e]) => e.isIntersecting && setSeen(true), { threshold: 0.25 });
-    if (ref.current) io.observe(ref.current);
-    return () => io.disconnect();
-  }, []);
-  return <div ref={ref} className={`reveal ${className} ${seen ? "in" : ""}`}>{children}</div>;
+    const root = rootRef.current;
+
+    // without motion, the CSS defaults show everything
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return;
+    }
+
+    let frame = 0;
+
+    const update = () => {
+      frame = 0;
+
+      const height = window.innerHeight;
+      const bottom =
+        document.documentElement.scrollHeight - window.scrollY - height;
+
+      root.querySelectorAll("[data-scene]").forEach((node) => {
+        const start = Number(node.dataset.start);
+        const end = Number(node.dataset.end);
+        const rect = node.getBoundingClientRect();
+        let raw;
+
+        if (node.hasAttribute("data-pin")) {
+          // start: where it begins; end: share of the pinned scroll used
+          const travel = Math.max(1, rect.height - height);
+          raw =
+            (height * start - rect.top) / (height * start + travel * end);
+        } else {
+          raw = (height * start - rect.top) / (height * (start - end));
+        }
+
+        // the last section may never reach its end point
+        if (bottom < 2 && rect.top < height) raw = 1;
+
+        raw = Math.min(1, Math.max(0, raw));
+
+        node.style.setProperty("--p", raw.toFixed(4));
+      });
+    };
+
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+
+    const observer = new ResizeObserver(schedule);
+
+    observer.observe(root);
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    update();
+
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+    };
+  }, [rootRef]);
 }
+
+/* ─────────────────────────────────────────────
+   COUNTDOWN
+───────────────────────────────────────────── */
 
 function useCountdown() {
-  const calc = () => Math.max(0, Math.floor((d - new Date()) / 1000));
-  const [s, setS] = useState(calc);
-  useEffect(() => { const t = setInterval(() => setS(calc()), 1000); return () => clearInterval(t); }, []);
-  return [Math.floor(s / 86400), Math.floor((s % 86400) / 3600), Math.floor((s % 3600) / 60), s % 60];
+  const calculate = () =>
+    Math.max(0, Math.floor((d - new Date()) / 1000));
+
+  const [seconds, setSeconds] = useState(calculate);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setSeconds(calculate());
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, []);
+
+  return [
+    Math.floor(seconds / 86400),
+    Math.floor((seconds % 86400) / 3600),
+    Math.floor((seconds % 3600) / 60),
+    seconds % 60,
+  ];
 }
 
-/* ---------- the painted door (drawn once, split into two halves) ---------- */
-function Art() {
-  const sq = Array.from({ length: 9 }, (_, i) => <rect key={i} x={16 + i * 30} y="14" width="20" height="16" rx="3" opacity={i % 2 ? 0.7 : 0.95} />);
-  return (
-    <svg viewBox="0 0 300 420" preserveAspectRatio="none" aria-hidden="true">
-      <rect width="300" height="420" fill="#fffaf3" />
-      <g fill="#ec8f93">{sq}</g>
-      <path d="M40 420V190C40 120 110 90 150 40C190 90 260 120 260 190V420Z" fill="#fde7e2" stroke="#f1aaa6" strokeWidth="9" />
-      <path d="M62 420V200C62 150 120 125 150 70C180 125 238 150 238 200V420Z" fill="#d6e5cb" stroke="#a9c39a" strokeWidth="3" />
-      <g fill="none" stroke="#7f9f70" strokeWidth="3" strokeLinecap="round" strokeDasharray="0.1 7">
-        <rect x="80" y="205" width="62" height="95" /><rect x="158" y="205" width="62" height="95" />
-        <rect x="80" y="312" width="62" height="80" /><rect x="158" y="312" width="62" height="80" />
-      </g>
-      <g fill="#f08a9a">
-        {[[70, 150], [86, 120], [104, 100], [196, 100], [214, 120], [230, 150], [60, 185], [240, 185]].map(([x, y], i) => <circle key={i} cx={x} cy={y} r="5" />)}
-      </g>
-      <g fill="#7f9f70">
-        {[[66, 160], [92, 108], [208, 108], [234, 160]].map(([x, y], i) => <ellipse key={i} cx={x} cy={y} rx="7" ry="3" transform={`rotate(${i % 2 ? 40 : -40} ${x} ${y})`} />)}
-      </g>
-      <path d="M78 372h38c4 14 2 34-6 44H84c-8-10-10-30-6-44z" fill="#ec9c86" />
-      <path d="M184 372h38c4 14 2 34-6 44h-26c-8-10-10-30-6-44z" fill="#f0a994" />
-      <g stroke="#6f8f5f" strokeWidth="2" fill="#8fae7f">
-        <path d="M97 372V335M203 372V335" fill="none" />
-        {[[97, 345, -30], [97, 355, 30], [97, 337, -10], [203, 345, 30], [203, 355, -30], [203, 337, 10]].map(([x, y, r], i) => <ellipse key={i} cx={x + (r < 0 ? -8 : 8)} cy={y} rx="9" ry="3.5" transform={`rotate(${r} ${x} ${y})`} />)}
-      </g>
-      <line x1="150" y1="70" x2="150" y2="420" stroke="#b9c9ac" strokeWidth="1.5" />
-    </svg>
-  );
-}
+/* ─────────────────────────────────────────────
+   FULLSCREEN ENVELOPE
+───────────────────────────────────────────── */
 
-/* ---------- pink wax seal with a rose ---------- */
-const SEAL = (() => {
-  let p = "";
-  for (let i = 0; i <= 120; i++) {
-    const a = (i / 120) * 2 * Math.PI;
-    const r = 33 + 1.8 * Math.sin(2 * a + 0.6) + 1.4 * Math.sin(3 * a + 2) + 1 * Math.sin(5 * a + 1);
-    p += `${i ? "L" : "M"}${(40 + r * Math.cos(a)).toFixed(1)} ${(40 + r * Math.sin(a)).toFixed(1)}`;
-  }
-  return p + "Z";
-})();
-const Rose = () => (
-  <>
-    <path d="M40 40c-2-2-5 0-4 3 2 4 8 3 9-2 1-6-6-9-11-5-6 5-2 14 6 15 9 1 14-8 9-15" />
-    <path d="M26 36c-3 8 1 19 12 21M54 38c1 9-5 17-14 18M32 24c4-6 14-6 18 0" />
-  </>
-);
-function Seal({ onClick }) {
-  return (
-    <button className="seal" onClick={onClick} aria-label="افتح الدعوة">
-      <svg viewBox="0 0 80 80">
-        <defs>
-          <radialGradient id="wxg" cx="35%" cy="28%" r="80%">
-            <stop offset="0" stopColor="#ebb9bf" /><stop offset=".55" stopColor="#c98791" /><stop offset="1" stopColor="#a35f6c" />
-          </radialGradient>
-        </defs>
-        <path d={SEAL} fill="#8f4d5a" transform="translate(0 1.5)" />
-        <path d={SEAL} fill="url(#wxg)" />
-        <circle cx="40" cy="40" r="25" fill="none" stroke="#a35f6c" strokeWidth="1.6" />
-        <circle cx="40" cy="40" r="26.2" fill="none" stroke="#f3cdd1" strokeWidth=".6" opacity=".8" />
-        <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-          <g stroke="#f5d3d7" strokeWidth="2.2" transform="translate(-.7 -.7)"><Rose /></g>
-          <g stroke="#8f4d5a" strokeWidth="1.6"><Rose /></g>
-        </g>
-      </svg>
-    </button>
-  );
-}
+function EnvelopeIntro({ stage, onOpen }) {
+  if (stage === "gone") return null;
 
-/* ---------- app ---------- */
-export default function App() {
-  const [stage, setStage] = useState("closed"); // closed → open → fade → gone
-  const music = useMusic(CONFIG.musicFile);
-  const v = useCountdown();
-  const revealed = stage === "fade" || stage === "gone";
-
-  const open = () => {
-    setStage("open");
-    music.play(); // inside the click so browsers allow sound
-    setTimeout(() => setStage("fade"), 1800);
-    setTimeout(() => setStage("gone"), 3000);
-  };
-
-  useEffect(() => { document.documentElement.lang = "ar"; document.documentElement.dir = "rtl"; }, []);
-  useEffect(() => { document.body.classList.toggle("locked", !revealed); }, [revealed]);
+  const classes = [
+    "env-stage",
+    stage !== "closed" ? "is-open" : "",
+    stage === "unveil" || stage === "fade" ? "is-unveil" : "",
+    stage === "fade" ? "is-gone" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   return (
-    <>
-      <div className="paint" aria-hidden="true" />
+    <div
+      className={classes}
+      aria-hidden={stage === "fade"}
+    >
+      <div className="env-cavity" />
 
-      {stage !== "gone" && (
-        <div className={`intro ${stage !== "closed" ? "open" : ""} ${stage === "fade" ? "fade" : ""}`}>
-          <div className="gate">
-            <div className="door l"><Art /></div>
-            <div className="door r"><Art /></div>
-            <Seal onClick={open} />
-          </div>
-          <p className="hint">اضغط على الختم لفتح الدعوة</p>
-        </div>
-      )}
+      <div className="env-envelope">
+        <div className="env-paper env-paper-left" />
+        <div className="env-paper env-paper-right" />
+        <div className="env-paper env-paper-bottom" />
+        <div className="env-paper env-paper-top" />
 
-      <main className={revealed ? "revealed" : ""}>
-        {/* 1. the invitation */}
-        <section>
-          <Reveal className="card">
-            <p className="bism">بسم الله الرحمن الرحيم</p>
-            <div className="fams">
-              <div><h2>{CONFIG.brideFamily}</h2><p>{CONFIG.brideParents}</p></div>
-              <i className="vline" />
-              <div><h2>{CONFIG.groomFamily}</h2><p>{CONFIG.groomParents}</p></div>
-            </div>
-            <p className="invite">{CONFIG.invite}</p>
-            <div className="couple">
-              <span className="nm">{CONFIG.bride}</span>
-              <span className="and"><i />و<i /></span>
-              <span className="nm">{CONFIG.groom}</span>
-            </div>
-            <p className="dateline">{WEEKDAY} {d.getDate()} {MONTH} {d.getFullYear()}</p>
-          </Reveal>
-        </section>
+        <div className="env-inner-lining" />
 
-        <div className="tiles" />
+        <svg
+          className="env-geometry"
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <path
+            d="M0 0 L50 50 L100 0"
+            fill="none"
+            stroke="rgba(4,12,3,.75)"
+            strokeWidth="1.1"
+            vectorEffect="non-scaling-stroke"
+          />
 
-        {/* 2. date, time, place */}
-        <section>
-          <Reveal className="card info">
-            <div className="row"><span className="lbl">التاريخ</span><span className="big">{WEEKDAY} {d.getDate()} {MONTH}</span><span className="sub">{d.getFullYear()}</span></div>
-            <i className="sep" />
-            <div className="row"><span className="lbl">الموعد</span><span className="big">{TIME}</span></div>
-            <i className="sep" />
-            <div className="row"><span className="lbl">المكان</span><span className="venue">{CONFIG.venue}</span><span className="sub">{CONFIG.city}</span></div>
-            <a className="btn" href={CONFIG.mapUrl} target="_blank" rel="noopener noreferrer">عرض الموقع</a>
-          </Reveal>
-        </section>
+          <path
+            d="M0 100 L50 50 L100 100"
+            fill="none"
+            stroke="rgba(4,12,3,.55)"
+            strokeWidth="1"
+            vectorEffect="non-scaling-stroke"
+          />
 
-        <div className="tiles" />
+          <path
+            d="M0 .5 L50 50.5 L100 .5"
+            fill="none"
+            stroke="rgba(185,210,172,.35)"
+            strokeWidth=".7"
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
 
-        {/* 3. countdown */}
-        <section>
-          <Reveal className="count">
-            {["أيام", "ساعات", "دقائق", "ثواني"].map((l, i) => (
-              <div key={l}><b>{String(v[i]).padStart(2, "0")}</b><span>{l}</span></div>
-            ))}
-          </Reveal>
-        </section>
-
-        <footer>
-          <p className="nm small">{CONFIG.bride} و{CONFIG.groom}</p>
-          <p>بكل الحب والفرحة</p>
-        </footer>
-      </main>
-
-      <div className={`music ${revealed ? "show" : ""}`}>
-        <button onClick={music.toggle} title="تشغيل / إيقاف الموسيقى" aria-label="تشغيل أو إيقاف الموسيقى">
-          {music.playing ? "🔊" : "🔇"}
+        <button
+          type="button"
+          className="seal-btn"
+          onClick={onOpen}
+          aria-label="افتح الدعوة"
+        >
+          <WaxSeal />
         </button>
       </div>
-    </>
+    </div>
+  );
+}
+
+/* ─────────────────────────────────────────────
+   PEARLS & FLOWERS
+───────────────────────────────────────────── */
+
+const PEARL = "/art/pearl.webp";
+
+/* a short graduated necklace, used between lines */
+function Strand({ from = 0.5 }) {
+  return (
+    <span className="strand" aria-hidden="true">
+      {Array.from({ length: 15 }, (_, i) => {
+        const x = (i - 7) / 7;
+
+        return (
+          <img
+            key={i}
+            src={PEARL}
+            alt=""
+            style={at(from + Math.abs(x) * 0.12, {
+              "--size": `${13 - Math.abs(x) * 7}px`,
+              "--drop": `${(1 - x * x) * 16}px`,
+            })}
+          />
+        );
+      })}
+    </span>
+  );
+}
+
+/* a quiet invitation to keep going */
+function MoreBelow() {
+  return <span className="more veil" style={at(0.8)} aria-hidden="true" />;
+}
+
+/* an oval of pearls that threads itself as you scroll */
+function PearlOval() {
+  const count = 58;
+
+  return (
+    <span className="oval-pearls" aria-hidden="true">
+      {Array.from({ length: count }, (_, i) => {
+        const angle = (i / count) * Math.PI * 2 - Math.PI / 2;
+
+        return (
+          <img
+            key={i}
+            src={PEARL}
+            alt=""
+            style={at((i / count) * 0.6, {
+              left: `${50 + 50 * Math.cos(angle)}%`,
+              top: `${50 + 50 * Math.sin(angle)}%`,
+            })}
+          />
+        );
+      })}
+    </span>
+  );
+}
+
+function Petals() {
+  return (
+    <div className="petals" aria-hidden="true">
+      {Array.from({ length: 9 }, (_, i) => (
+        <span
+          key={i}
+          style={{
+            "--x": `${(i * 37 + 7) % 96}%`,
+            "--time": `${15 + ((i * 7) % 11)}s`,
+            "--delay": `${-((i * 53) % 23)}s`,
+            "--size": `${16 + ((i * 5) % 17)}px`,
+          }}
+        >
+          <img src={`/art/petal${(i % 3) + 1}.webp`} alt="" />
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/* ─────────────────────────────────────────────
+   1 · THE BOW: a teaser, nothing more
+───────────────────────────────────────────── */
+
+function Opening() {
+  return (
+    <section
+      className="opening chapter"
+      data-scene
+      data-start="0"
+      data-end="-0.75"
+    >
+      <img className="bow" src="/art/bow.webp" alt="" />
+
+      <p className="whisper">{STORY.eyebrow}</p>
+      <h1>{STORY.teaser}</h1>
+
+      <p className="cue">
+        {STORY.cue}
+        <span aria-hidden="true" />
+      </p>
+    </section>
+  );
+}
+
+/* ─────────────────────────────────────────────
+   2 · THE NAMES, written among the roses
+───────────────────────────────────────────── */
+
+function Names() {
+  return (
+    <section
+      className="names pinned"
+      data-scene
+      data-pin
+      data-start="0.75"
+      data-end="0.6"
+    >
+      <div className="stage">
+        <img className="spray spray-top" src="/art/corner.webp" alt="" />
+        <img className="spray spray-bottom" src="/art/corner.webp" alt="" />
+
+        <h2>
+          <span className="written" style={at(0.28)}>
+            {CONFIG.bride}
+          </span>
+          <span className="and veil" style={at(0.5)}>
+            و
+          </span>
+          <span className="written" style={at(0.62)}>
+            {CONFIG.groom}
+          </span>
+        </h2>
+      </div>
+    </section>
+  );
+}
+
+/* ─────────────────────────────────────────────
+   3 · THE FAMILIES (no date yet)
+───────────────────────────────────────────── */
+
+function Families() {
+  const C = CONFIG.printedCard;
+
+  return (
+    <section
+      className="families chapter"
+      data-scene
+      data-start="0.82"
+      data-end="0.06"
+    >
+      <p className="bismillah veil" style={at(0.04)}>
+        {C.bismillah}
+      </p>
+
+      <Strand from={0.2} />
+
+      <p className="soft veil" style={at(0.3)}>
+        {C.intro}
+      </p>
+
+      <div className="parents veil" style={at(0.42)}>
+        {C.groomParents.map((line) => (
+          <p key={line}>{line}</p>
+        ))}
+      </div>
+
+      <span className="ampersand veil" style={at(0.52)} aria-hidden="true">
+        &amp;
+      </span>
+
+      <div className="parents veil" style={at(0.6)}>
+        {C.brideParents.map((line) => (
+          <p key={line}>{line}</p>
+        ))}
+      </div>
+
+      <p className="soft veil" style={at(0.74)}>
+        {C.inviteLine}
+      </p>
+
+      <MoreBelow />
+    </section>
+  );
+}
+
+/* ─────────────────────────────────────────────
+   4 · A WORD FROM THE HEART
+───────────────────────────────────────────── */
+
+function Words() {
+  const L = CONFIG.welcomeLetter;
+
+  return (
+    <section
+      className="words chapter"
+      data-scene
+      data-start="0.82"
+      data-end="0.06"
+    >
+      <img className="posy veil" style={at(0.05)} src="/art/posy.webp" alt="" />
+
+      <h2 className="veil" style={at(0.25)}>
+        {L.title}
+      </h2>
+
+      {L.paragraphs.map((text, i) => (
+        <p className="veil" style={at(0.42 + i * 0.16)} key={text}>
+          {text}
+        </p>
+      ))}
+
+      <p className="signature veil" style={at(0.74)}>
+        {L.signature}
+      </p>
+
+      <MoreBelow />
+    </section>
+  );
+}
+
+/* ─────────────────────────────────────────────
+   5 · THE DATE, hidden behind silk
+───────────────────────────────────────────── */
+
+function DateReveal() {
+  const R = CONFIG.reception;
+  const weekday = R.dateValue.split(" ")[0];
+  const month = R.calendarTitle.split(" ")[0];
+
+  return (
+    <section
+      className="date pinned"
+      data-scene
+      data-pin
+      data-start="0.35"
+      data-end="0.8"
+    >
+      <div className="stage">
+        <div className="secret">
+          <p className="soft rise" style={at(0.4)}>
+            {CONFIG.printedCard.godWilling}
+          </p>
+
+          <p className="weekday rise" style={at(0.46)}>
+            {weekday}
+          </p>
+
+          <p className="day rise" style={at(0.5)}>
+            {d.getDate()}
+          </p>
+
+          <p className="month rise" style={at(0.58)}>
+            {month} {d.getFullYear()}
+          </p>
+
+          <Strand from={0.66} />
+
+          <p className="hour rise" style={at(0.74)}>
+            {R.timeValue}
+          </p>
+        </div>
+
+        <div className="curtain curtain-right" aria-hidden="true">
+          <div />
+        </div>
+        <div className="curtain curtain-left" aria-hidden="true">
+          <div />
+        </div>
+
+        <img className="tie tie-right" src="/art/bow.webp" alt="" />
+        <img className="tie tie-left" src="/art/bow.webp" alt="" />
+
+        <div className="question" aria-hidden="true">
+          <img src="/art/bow.webp" alt="" />
+          <p>{STORY.dateTeaser}</p>
+          <small>{STORY.dateCue}</small>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ─────────────────────────────────────────────
+   6 · THE PLACE, framed in pearls
+───────────────────────────────────────────── */
+
+function Place() {
+  const R = CONFIG.reception;
+  const [hall, city] = R.venueValue.split("—").map((part) => part.trim());
+
+  return (
+    <section
+      className="place chapter"
+      data-scene
+      data-start="0.85"
+      data-end="0.04"
+    >
+      <h2 className="veil" style={at(0.05)}>
+        {STORY.placeTeaser}
+      </h2>
+
+      <div className="oval">
+        <PearlOval />
+
+        <div className="oval-text">
+          <p className="soft veil" style={at(0.42)}>
+            {R.venueLabel}
+          </p>
+          <p className="hall veil" style={at(0.52)}>
+            {hall}
+          </p>
+          {city && (
+            <p className="city veil" style={at(0.62)}>
+              {city}
+            </p>
+          )}
+        </div>
+
+        <img className="posy veil" style={at(0.55)} src="/art/posy.webp" alt="" />
+      </div>
+
+
+    </section>
+  );
+}
+
+/* ─────────────────────────────────────────────
+   7 · COUNTDOWN IN PEARLS, and goodbye
+───────────────────────────────────────────── */
+
+function Countdown() {
+  const C = CONFIG.countdown;
+  const values = useCountdown();
+  const pad = (n) => String(n).padStart(2, "0");
+
+  return (
+    <section
+      className="countdown"
+      data-scene
+      data-start="0.85"
+      data-end="0.2"
+    >
+      <p className="soft veil" style={at(0.05)}>
+        {C.eyebrow}
+      </p>
+      <h2 className="veil" style={at(0.12)}>
+        {C.title}
+      </h2>
+
+      <div className="beads">
+        {C.labels.map((label, i) => (
+          <div className="veil" style={at(0.28 + i * 0.12)} key={label}>
+            <b>{pad(values[i])}</b>
+            <span>{label}</span>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function Farewell({ onReplay }) {
+  return (
+    <footer className="farewell" data-scene data-start="0.95" data-end="0.35">
+      <img className="posy veil" style={at(0.05)} src="/art/posy.webp" alt="" />
+
+      <p className="blessing veil" style={at(0.28)}>
+        {CONFIG.footer.blessing}
+      </p>
+
+      <p className="signature veil" style={at(0.45)}>
+        {CONFIG.welcomeLetter.signature}
+      </p>
+
+      <button type="button" className="replay" onClick={onReplay}>
+        {CONFIG.footer.replay}
+      </button>
+    </footer>
+  );
+}
+
+/* ─────────────────────────────────────────────
+   APP
+───────────────────────────────────────────── */
+
+export default function App() {
+  const [stage, setStage] = useState("closed");
+  const mainRef = useRef(null);
+
+  useScrollScenes(mainRef);
+
+  const music = useMusic(CONFIG.musicFile);
+
+  const revealed =
+    stage === "unveil" ||
+    stage === "fade" ||
+    stage === "gone";
+
+  const open = () => {
+    if (stage !== "closed") return;
+
+    setStage("open");
+
+    music.play();
+
+    window.scrollTo({
+      top: 0,
+      behavior: "instant",
+    });
+
+    setTimeout(() => setStage("unveil"), 800);
+    setTimeout(() => setStage("fade"), 1850);
+    setTimeout(() => setStage("gone"), 2550);
+  };
+
+  const replay = () => {
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
+
+    setStage("closed");
+  };
+
+  useEffect(() => {
+    document.documentElement.lang = "ar";
+    document.body.classList.toggle("locked", !revealed);
+
+    return () => {
+      document.body.classList.remove("locked");
+    };
+  }, [revealed]);
+
+  const bgStyle = CONFIG.damaskTexture
+    ? {
+        "--damask-img": `url("${CONFIG.damaskTexture}")`,
+      }
+    : undefined;
+
+  return (
+    <div className="app-root" style={bgStyle}>
+      {/* BACKGROUND */}
+      <div className="backdrop" aria-hidden="true" />
+
+      {revealed && <Petals />}
+
+      {/* ENVELOPE */}
+      <EnvelopeIntro stage={stage} onOpen={open} />
+
+      {/* MAIN */}
+      <main
+        ref={mainRef}
+        dir="rtl"
+        className={revealed ? "revealed" : ""}
+      >
+        <Opening />
+        <Names />
+        <Families />
+        <Words />
+        <DateReveal />
+        <Place />
+        <Countdown />
+        <Farewell onReplay={replay} />
+      </main>
+
+      {/* MUSIC */}
+      <div className={`music ${revealed ? "show" : ""}`}>
+        <label className="music-button" title="اختيار موسيقى">
+          ♫
+          <input
+            type="file"
+            accept="audio/*"
+            aria-label="اختيار موسيقى"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+
+              if (file) {
+                music.loadFile(file);
+              }
+            }}
+          />
+        </label>
+
+        <button
+          type="button"
+          className="music-button"
+          onClick={music.toggle}
+          title={music.playing ? "إيقاف الموسيقى" : "تشغيل الموسيقى"}
+          aria-label={music.playing ? "إيقاف الموسيقى" : "تشغيل الموسيقى"}
+        >
+          {music.playing ? "Ⅱ" : "▶"}
+        </button>
+      </div>
+    </div>
   );
 }

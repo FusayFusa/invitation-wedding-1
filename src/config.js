@@ -1,15 +1,85 @@
-// ===== EDIT YOUR DETAILS HERE =====
+// ───────── جميع بيانات ونصوص حفل الزفاف ─────────
 export const CONFIG = {
   bride: "سمر",
-  groom: "ياسين",
-  brideFamily: "عائلة صمندل",
-  groomFamily: "عائلة بن سالم", // change to the groom's family name
-  brideParents: "السيّد عادل صمندل وحرمه حياة بلخوجة",
-  groomParents: "السيّد محمد بن سالم وحرمه فاطمة", // change to the real names
-  invite: "يتشرّفون بدعوتكم لحضور حفل زفاف",
-  date: "2026-12-13T19:00:00", // wedding day, local time
-  venue: "دار الياسمين",
-  city: "بنزرت، تونس",
-  mapUrl: "https://www.google.com/maps/search/?api=1&query=Bizerte",
-  musicFile: null, // put your song in /public/music.mp3 and use "/music.mp3"
+  groom: "كريم",
+
+  // السبت 26 ديسمبر 2026 على الساعة الرابعة مساءً (16:00)
+  date: new Date(2026, 11, 26, 16, 0),
+  dateNumeric: "26.12.2026",
+
+  // مسار خلفية الداماسك داخل مجلد public/textures/
+  damaskTexture: "/textures/background.jpg",
+
+  // اختياري: ضع ملف موسيقى في public/music.mp3 — وإن تُرك فارغاً تُعزف مقطوعة هادئة تلقائياً عند فتح الظرف
+  musicFile: "",
+
+  weekdays: ["إث", "ثل", "أر", "خم", "جم", "سب", "أح"],
+
+  // نصوص البطاقة المطبوعة (الواجهة والنص الرسمي)
+  printedCard: {
+    tabFront: "غلاف الدعوة",
+    tabBack: "نص الدعوة الكامل",
+    bismillah: "بسم الله الرحمن الرحيم",
+    intro: "تتشرّف عائلتي",
+    groomParents: ["السيد صادق بن سعيد", "و السيدة صباح بن مسعود"],
+    brideParents: ["السيد عادل صمندل", "و السيدة حياة بلخوجة"],
+    inviteLine: "بدعوتكم لحضور حفل زفاف ابنيهما",
+    godWilling: "و ذلك بمشيئة الله تعالى",
+    dateTimeLine: "يوم السبت 26 ديسمبر 2026 على الساعة الرابعة مساءا",
+    venueLine: "بقاعة Relax Prestige ببنزرت",
+    blessing: "و لكم العاقبة في الأفراح و المسرات",
+  },
+
+  // بطاقة الترحيب وكلمة العروسين
+  welcomeLetter: {
+    eyebrow: "كلمة من القلب",
+    title: "ليلةٌ تكتمل بتشريفكم",
+    paragraphs: [
+      "بقلوبٍ يغمرها الفرح والامتنان، يسعدنا أن نشارككم أجمل لحظات العمر في يوم زفافنا.",
+      "حضوركم بيننا يضفي على ليلتنا بهجةً لا تُوصف، ويبارك خطوتنا الأولى نحو حياةٍ يجمعها الحبّ والوفاء.",
+    ],
+    signature: "سمر و كريم",
+  },
+
+  // بطاقة الموعد والمكان والتقويم
+  reception: {
+    eyebrow: "مراسم الاحتفال",
+    title: "الزمان والمكان",
+    dateLabel: "التاريخ",
+    dateValue: "السبت 26 ديسمبر 2026",
+    timeLabel: "الساعة",
+    timeValue: "الرابعة مساءً (16:00)",
+    venueLabel: "قاعة الاستقبال",
+    venueValue: "قاعة Relax Prestige — بنزرت",
+    mapLabel: "عرض الموقع على الخريطة",
+    mapUrl: "https://maps.google.com/?q=Relax+Prestige+Bizerte",
+    calendarTitle: "ديسمبر 2026",
+  },
+
+  // العدّ التنازلي
+  countdown: {
+    eyebrow: "ننتظركم بشوق",
+    title: "العدّ التنازلي ليوم الفرح",
+    labels: ["يوم", "ساعة", "دقيقة", "ثانية"],
+  },
+
+  // بطاقة تأكيد الحضور (Carton Réponse)
+  rsvp: {
+    eyebrow: "بطاقة الردّ",
+    title: "تأكيد الحضور",
+    subtitle: "يسعدنا تلقي تأكيد حضوركم الكريم لإتمام ترتيبات الضيافة على أكمل وجه",
+    namePlaceholder: "الاسم واللقب الكريم",
+    attendYes: "بكل سرور سأحضر",
+    attendNo: "أعتذر لظروف خاصة",
+    guestsLabel: "عدد الحضور",
+    submitLabel: "إرسال التأكيد عبر واتساب",
+    whatsappNumber: "21600000000",
+  },
+
+  footer: {
+    blessing: "و لكم العاقبة في الأفراح و المسرات",
+    replay: "إعادة فتح الظرف",
+  },
 };
+
+export default CONFIG;
